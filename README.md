@@ -630,9 +630,18 @@ Fidelity of the mapping:
 
 Remaining limitation: wire-level TmNSDataMessage **fragmentation** (Ch.26
 §26.5.3) is not used — instead, message size is bounded via the multi-Package
-split above, which is the Appendix 24-A mechanism for oversized data. The
-IEEE-1588 secondary-time byte order is assumed (u32 LE seconds ‖ u32 LE
-nanoseconds); files using other Chapter 11 time formats fall back to the RTC.
+split above, which is the Appendix 24-A mechanism for oversized data.
+
+Chapter 11 time (RCC 106-24 Ch.11 §11.2.1): the secondary header's time
+format comes from Packet Flags bits 3–2. **IEEE 1588** time (nanoseconds
+word, then seconds word, per Figure 11-5) becomes the absolute
+`MessageTimestamp`. The 64-bit **ERTC** gives a relative timestamp in
+nanoseconds. **Chapter 4 binary weighted** time (a time of year, no year)
+and packets with no secondary header use the 10 MHz RTC, also relative.
+A packet header counts only when its sync pattern **and header checksum**
+are right, so a stray `0xEB25` in packet data isn't taken for a packet; a
+secondary header with a bad checksum is ignored. `ch10_to_tmns.py` reports
+how many bytes it skipped and how many checksums failed.
 
 ## Notes & limits
 

@@ -51,9 +51,10 @@ def convert(ch10_path, out_base, mdid_upper=0, max_msg_bytes=60000,
     packets = 0
     messages = 0
     by_pdid = {}
+    read_stats = {}
     writer = tm.RecordWriter(out_base + ".tmns")
     with open(ch10_path, "rb") as f:
-        for pkt in chapter11.iter_packets(f):
+        for pkt in chapter11.iter_packets(f, read_stats):
             packets += 1
             mdid, pdid, body = chapter11.map_to_tmns(pkt, mdid_upper)
             ts, _absolute = chapter11.message_timestamp(pkt)
@@ -72,7 +73,7 @@ def convert(ch10_path, out_base, mdid_upper=0, max_msg_bytes=60000,
                       f"seq={pkt.sequence} -> mdid={mdid} pdid=0x{pdid:04x} "
                       f"body={len(body)}B")
     writer.close()                       # also writes <out_base>.index
-    return packets, messages, writer, by_pdid
+    return packets, messages, writer, by_pdid, read_stats
 
 
 def main():
@@ -97,7 +98,7 @@ def main():
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
 
-    packets, messages, writer, by_pdid = convert(
+    packets, messages, writer, by_pdid, read_stats = convert(
         args.ch10, out, args.mdid_upper, args.max_msg_bytes,
         not args.no_playback, args.verbose)
 
@@ -112,6 +113,12 @@ def main():
     if writer.count:
         print(f"  time span (PTP s): {tm.ts_to_seconds(first):.3f} .. "
               f"{tm.ts_to_seconds(last):.3f}")
+    if read_stats:
+        print(f"  warning: input not clean: "
+              f"{read_stats.get('skipped_bytes', 0):,} byte(s) skipped to "
+              f"resync, {read_stats.get('bad_header_checksum', 0):,} bad header "
+              f"checksum(s), {read_stats.get('bad_secondary_checksum', 0):,} bad "
+              f"secondary header checksum(s) (time from the RTC instead)")
     if not writer.time_ordered:
         print("  note: message timestamps are not in time order; the index "
               "marks it, and the server plays it in timestamp order (or as "

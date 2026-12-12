@@ -31,12 +31,14 @@ import time
 
 CH11_SYNC = 0xEB25
 SECONDARY_FLAG = 0x80
+TIME_FORMAT_IEEE1588 = 0x04      # Packet Flags bits 3-2 = 01 (Ch.11 11.2.1.1 g)
 
-# (channel_id, data_type, data_type_version, body-builder)
+# (channel_id, data_type, data_type_version, label); the versions are the
+# current ones in Chapter 11 Table 11-4 (0x00 is reserved)
 CHANNELS = [
-    (0x0007, 0x09, 0x01, "PCM F1"),          # -> MDID 0x0007, PDID 0x0901
-    (0x0021, 0x40, 0x00, "Video F0"),        # -> MDID 0x0021, PDID 0x4000
-    (0x0100, 0x19, 0x01, "MIL-STD-1553 F1"), # -> MDID 0x0100, PDID 0x1901
+    (0x0007, 0x09, 0x06, "PCM F1"),          # -> MDID 0x0007, PDID 0x0906
+    (0x0021, 0x40, 0x0A, "Video F0"),        # -> MDID 0x0021, PDID 0x400A
+    (0x0100, 0x19, 0x06, "MIL-STD-1553 F1"), # -> MDID 0x0100, PDID 0x1906
 ]
 
 
@@ -49,15 +51,15 @@ def _checksum16(data: bytes) -> int:
 
 
 def build_packet(channel_id, data_type, dtv, seq, body, rtc, secondary=True):
-    flags = SECONDARY_FLAG if secondary else 0x00
+    flags = SECONDARY_FLAG | TIME_FORMAT_IEEE1588 if secondary else 0x00
     sec = b""
     if secondary:
         # secondary header: 8-byte time + 2 reserved + 2 checksum.
-        # Time is IEEE-1588 absolute time (Appendix 24-A "PTP time"): the
-        # lower 64 bits of the 1588 structure, little-endian as u32 seconds
-        # followed by u32 nanoseconds.
+        # Time is IEEE-1588 absolute time (Appendix 24-A "PTP time"), stored
+        # per Chapter 11 Figure 11-5: the nanoseconds word, then the seconds
+        # word, each a little-endian u32.
         now = time.time()
-        sectime = struct.pack("<II", int(now), int((now % 1) * 1e9))
+        sectime = struct.pack("<II", int((now % 1) * 1e9), int(now))
         sec_no_ck = sectime + b"\x00\x00"
         sec = sec_no_ck + struct.pack("<H", _checksum16(sec_no_ck))
 
@@ -104,7 +106,7 @@ def main():
             written += 1
 
         if args.big:
-            channel_id, data_type, dtv = 0x0040, 0x40, 0x00  # Video F0
+            channel_id, data_type, dtv = 0x0040, 0x40, 0x0A  # Video F0
             rtc += 100000
             big_body = b"BIG Video F0 " + bytes((i % 251) for i in range(args.big))
             f.write(build_packet(channel_id, data_type, dtv, 0, big_body, rtc))
